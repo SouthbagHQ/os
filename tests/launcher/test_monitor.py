@@ -8,7 +8,8 @@ import pytest
 
 from southbag_launcher.errors import MonitorTerminal
 from southbag_launcher import manifest as m
-from southbag_launcher.monitor import TopologyMonitor, parse_uevent
+from southbag_launcher.monitor import (
+    SEQ_WINDOW, TopologyMonitor, parse_uevent)
 
 from fakes import FakeIO, FakeSocket, make_uevent
 
@@ -43,21 +44,113 @@ def test_happy_ignores_non_input_and_unrelated_bind():
     assert len(events) == 2  # observed, classified ignore, not terminal
 
 
-def test_sequence_gap_is_terminal():
+def push_usb(sock, *seqnums):
+    for n in seqnums:
+        sock.push(make_uevent("add", "/devices/pci/a", subsystem="usb",
+                              seqnum=n))
+
+
+def test_harmless_sequence_gap_keeps_running():
+    # Issue #23: uevents for network devices in other network namespaces are
+    # numbered but never delivered here. Every sandboxed window makes some.
     mon, sock, _, _ = make_monitor()
-    sock.push(make_uevent("add", "/devices/pci/a", subsystem="usb", seqnum=5))
+    push_usb(sock, 5)
     mon.poll_once()
-    sock.push(make_uevent("add", "/devices/pci/b", subsystem="usb", seqnum=7))
-    with pytest.raises(MonitorTerminal, match="sequence gap"):
+    push_usb(sock, 9)
+    assert [e.seqnum for e in mon.poll_once()] == [9]
+    push_usb(sock, 10, 2000)
+    assert len(mon.poll_once()) == 2
+
+
+def test_out_of_order_delivery_keeps_running():
+    # Numbers are assigned before the kernel takes its broadcast lock.
+    mon, sock, _, _ = make_monitor()
+    push_usb(sock, 6, 5, 8, 7, 9)
+    assert len(mon.poll_once()) == 5
+
+
+def test_replayed_sequence_is_terminal():
+    for replay in ((5, 5), (5, 6, 5), (5, 7, 6, 6)):
+        mon, sock, _, _ = make_monitor()
+        push_usb(sock, *replay)
+        with pytest.raises(MonitorTerminal, match="replay"):
+            mon.poll_once()
+
+
+def test_replay_is_terminal_beyond_the_remembered_window():
+    mon, sock, _, _ = make_monitor()
+    push_usb(sock, 1, 50000, 1)
+    with pytest.raises(MonitorTerminal, match="replay"):
         mon.poll_once()
 
 
-def test_sequence_regression_is_terminal():
+def test_sequence_memory_is_bounded():
     mon, sock, _, _ = make_monitor()
-    sock.push(make_uevent("add", "/devices/pci/a", subsystem="usb", seqnum=5))
+    for start in range(1, 30001, 1000):
+        push_usb(sock, *range(start, start + 1000))
+        mon.poll_once()
+    assert len(mon._seen_seqs) <= 2 * SEQ_WINDOW + 1
+
+
+def test_gap_hiding_a_keyboard_change_is_terminal_at_once():
+    # The recheck happens in the same poll, not at the next interval.
+    for change in (lambda io: io.remove_device("event3"),
+                   lambda io: io.add_keyboard(event_name="event8",
+                                              dev="13:72")):
+        mon, sock, io, _ = make_monitor()
+        push_usb(sock, 5)
+        mon.poll_once()
+        change(io)
+        push_usb(sock, 7)
+        with pytest.raises(MonitorTerminal, match="snapshot changed"):
+            mon.poll_once()
+
+
+def test_gap_hiding_a_foreign_virtual_device_is_terminal_at_once():
+    for phys in ("", "southbag:4241"):
+        mon, sock, io, _ = make_monitor()
+        push_usb(sock, 5)
+        mon.poll_once()
+        io.add_keyboard(event_name="event9", name=SYN_NAME, virtual=True,
+                        dev="13:99", phys=phys)
+        push_usb(sock, 7)
+        with pytest.raises(MonitorTerminal, match="unrecognised virtual"):
+            mon.poll_once()
+
+
+def test_gap_hiding_our_own_output_device_binds_it_once():
+    mon, sock, io, _ = make_monitor()
+    push_usb(sock, 5)
     mon.poll_once()
-    sock.push(make_uevent("add", "/devices/pci/b", subsystem="usb", seqnum=5))
-    with pytest.raises(MonitorTerminal, match="regression"):
+    io.add_keyboard(event_name="event9", name=SYN_NAME, virtual=True,
+                    dev="13:99", phys=SYN_PHYS)
+    push_usb(sock, 7)
+    mon.poll_once()
+    assert mon._bound_synthetic_devpath == "/devices/virtual/input/input9"
+    io.add_keyboard(event_name="event10", name=SYN_NAME, virtual=True,
+                    dev="13:100", phys=SYN_PHYS)
+    with pytest.raises(MonitorTerminal, match="unrecognised virtual"):
+        mon.recheck_snapshot()
+
+
+def test_virtual_device_present_at_launch_is_not_a_change():
+    io = FakeIO()
+    io.add_keyboard()
+    io.add_keyboard(event_name="event4", name="Other", virtual=True,
+                    dev="13:68")
+    mon, sock, _, _ = make_monitor(io=io)
+    push_usb(sock, 5, 7)
+    mon.poll_once()
+
+
+def test_unreadable_devices_after_a_gap_are_terminal():
+    mon, sock, io, _ = make_monitor()
+    push_usb(sock, 5, 7)
+
+    def broken(path):
+        raise OSError(errno.EIO, path)
+    io.listdir = broken
+    with pytest.raises(MonitorTerminal, match="recheck after"):
         mon.poll_once()
 
 

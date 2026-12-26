@@ -29,11 +29,9 @@ if [[ -n "${SOUTHBAG_KEVIN_DEB:-}" || -n "${SOUTHBAG_KEVIN_SOURCE:-}" ]]; then
 fi
 trap 'rm -f "$here/config/includes.chroot/tmp/southbag-inject-candidate.deb" "$here/config/includes.chroot/tmp/southbag-kevin-candidate.deb"; rm -rf "$here/config/includes.chroot/tmp/southbag-package-build"' EXIT
 
-# Set to a Southbag Browser release tag to include the standalone browser in
-# the image (website apps then open as its app windows; see
+# The Southbag Browser release every app on the image runs in (see
 # config/hooks/normal/0025-southbag-browser.hook.chroot). Must be a release
-# that contains app windows — v1.0.0 predates them. Empty keeps the image
-# cog-only.
+# that contains app windows — v1.0.0 predates them. Required.
 SOUTHBAG_BROWSER_VERSION="v1.1.1"
 
 # The shell is ordinary files on disk, served over loopback at boot. This

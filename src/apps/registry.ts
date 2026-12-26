@@ -1,4 +1,5 @@
 import type { AppManifest } from "./types";
+import { mountCompliance } from "./compliance";
 import { mountSettings } from "./settings";
 
 /**
@@ -7,9 +8,9 @@ import { mountSettings } from "./settings";
  * Order is the order they appear in the launcher.
  *
  * An app with a `url` is that service, live at its own origin — verified
- * 2026-11-04. Nothing is framed: a service opens top-level through the
- * Browser web app, on the device and off (see src/apps/Browser.svelte and
- * image/shell-extra/cgi-bin/launch).
+ * 2026-11-04. Nothing is framed. On the device every app, built-in or not, is
+ * a Southbag Browser window (image/shell-extra/cgi-bin/launch); off it a
+ * service opens through the Browser web app (src/apps/Browser.svelte).
  */
 export const APPS: AppManifest[] = [
   { id: "files", name: "Files", url: "https://drive.southbag.cc/", size: { width: 760, height: 480 }, min: { width: 420, height: 280 } },
@@ -23,6 +24,7 @@ export const APPS: AppManifest[] = [
   { id: "kevin", name: "Kevin", size: { width: 520, height: 560 }, min: { width: 360, height: 320 } },
   { id: "browser", name: "Browser", size: { width: 900, height: 620 }, min: { width: 400, height: 300 } },
   { id: "settings", name: "Settings", mount: mountSettings, size: { width: 640, height: 560 }, min: { width: 400, height: 320 } },
+  { id: "compliance", name: "Compliance", mount: mountCompliance, size: { width: 640, height: 600 }, min: { width: 400, height: 320 } },
 ];
 
 export function appById(id: string): AppManifest | undefined {

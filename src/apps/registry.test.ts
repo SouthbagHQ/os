@@ -36,10 +36,11 @@ describe("app registry", () => {
     ).toEqual(["kevin", "terminal"]);
   });
 
-  test("the launcher set is the eleven apps", () => {
+  test("the launcher set is the twelve apps", () => {
     expect(APPS.map((app) => app.id)).toEqual([
       "files", "banking", "office", "chat", "code", "terminal",
       "branches", "lore", "kevin", "browser", "settings",
+      "compliance",
     ]);
   });
 });

@@ -32,6 +32,19 @@
       <action name="ToggleFullscreen" />
       <action name="ToggleAlwaysOnBottom" />
     </windowRule>
+    <!--
+      The assistant sits above every app, just clear of the 44px panel. No
+      frame means no close button; Alt-F4 ignores it below.
+    -->
+    <windowRule identifier="cc.southbag.assistant" serverDecoration="no">
+      <skipTaskbar>yes</skipTaskbar>
+      <skipWindowSwitcher>yes</skipWindowSwitcher>
+      <action name="ResizeTo" width="320" height="190" />
+      <action name="MoveToEdge" direction="right" snapWindows="no" />
+      <action name="MoveToEdge" direction="down" snapWindows="no" />
+      <action name="MoveRelative" x="-12" y="-56" />
+      <action name="ToggleAlwaysOnTop" />
+    </windowRule>
   </windowRules>
 
   <keyboard>
@@ -39,7 +52,10 @@
          window controls, without a terminal or compositor-exit shortcut. -->
     <keybind key="A-F4">
       <action name="If">
-        <query identifier="cc.southbag.shell" />
+        <!-- The shell, the assistant and recovery. Apps are all Southbag
+             Browser. One pattern, not two queries: labwc 0.8.3 lets a
+             second query overwrite the first. -->
+        <query identifier="cc.southbag.*" />
         <then />
         <else><action name="Close" /></else>
       </action>

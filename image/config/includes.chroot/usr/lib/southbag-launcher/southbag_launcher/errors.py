@@ -19,7 +19,7 @@ class Deny(Exception):
 class MonitorTerminal(Exception):
     """Topology/monitor uncertainty observed after startup.
 
-    Raised for: uevent sequence gaps, truncated or overflowing reads,
+    Raised for: replayed uevents, truncated or overflowing reads,
     malformed datagrams, socket read failures, add/remove/change of any
     approved device, any non-synthetic virtual input event, any other
     physical input topology change, or a snapshot recheck mismatch.

@@ -1,10 +1,8 @@
 #!/bin/sh
-# Installs the standalone Southbag Browser, but only when the build pins a
-# version (image/build.sh writes /etc/default/southbag-browser). With the
-# browser installed, cgi-bin/launch opens website apps as its app windows —
-# real top-level windows on the full browser stack — and the Browser app is
-# the whole browser. Without a pin the image keeps the cog path and this
-# hook does nothing.
+# Installs the standalone Southbag Browser at the version the build pins
+# (image/build.sh writes /etc/default/southbag-browser). Every app is one of
+# its windows, so an image without it could open nothing: a missing pin fails
+# the build.
 #
 # The pin must be the first release that contains app windows (`--app=`).
 # v1.0.0 predates them: installing it would make cgi-bin/launch open plain
@@ -15,8 +13,8 @@ set -eu
 version=""
 [ -f /etc/default/southbag-browser ] && version=$(cat /etc/default/southbag-browser)
 if [ -z "$version" ]; then
-  echo "southbag-browser: no version pinned, image stays on cog"
-  exit 0
+  echo "southbag-browser: no version pinned, but every app needs it" >&2
+  exit 1
 fi
 
 deb="southbag-browser-${version#v}-linux-amd64.deb"

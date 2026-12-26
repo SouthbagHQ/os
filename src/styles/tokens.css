@@ -68,6 +68,7 @@
   --z-greeting: 30;
   --z-panel: 20;
   --z-launcher: 40;
+  --z-assistant: 50;
   --z-boot: 60;
 
   /* One easing, used everywhere motion answers an action. */
