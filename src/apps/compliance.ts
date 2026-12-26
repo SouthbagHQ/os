@@ -22,7 +22,7 @@ export const LAWS = [
   { region: "Japan", id: "appi", name: "Act on Protection of Personal Information", breach: "We apologised in advance, then did it.", ask: "Ask for an apology", answer: "The apology has already been used." },
   { region: "Australia", id: "acl", name: "Australian Consumer Law", breach: "Refunds are available for anyone who did not pay.", ask: "Get a refund", answer: "You paid. Refund declined." },
   { region: "New Zealand", id: "nz-privacy", name: "Privacy Act 2020", breach: "Breaches must be notified. This is the notification.", ask: "Be notified", answer: "You have been notified twice. A fee may apply." },
-  { region: "Everywhere else", id: "antarctic", name: "Antarctic Treaty", breach: "There is a branch. The penguins have accounts.", ask: "Close the branch", answer: "The penguins voted to keep it." },
+  { region: "Everywhere else", id: "antarctic", name: "Antarctic Treaty", breach: "Southbag has claimed the unclaimed part. Kevin is King of it.", ask: "Dispute the claim", answer: "The King has reviewed your dispute. The penguins now have accounts." },
   { region: "Everywhere else", id: "space", name: "Outer Space Treaty", breach: "Southbag claims the Moon, pending a credit check.", ask: "Return the Moon", answer: "The Moon failed its credit check." },
 ] as const;
 
