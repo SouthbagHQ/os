@@ -67,7 +67,7 @@ stop_scope() {
  [ -O "$note" ] || return 1
  base=${note##*/}
  case "$base" in
-  shell.unit|recovery.unit) name=${base%.unit} ;;
+  shell.unit|recovery.unit|assistant.unit) name=${base%.unit} ;;
   app-*.unit) name=${base%.unit}; case "$name" in ''|*[!a-z0-9-]*) return 1 ;; esac ;;
   *) return 1 ;;
  esac
@@ -201,7 +201,7 @@ case "${1:-}" in
   [ -f "$state/account" ] && [ ! -e "$root/blocked" ] && [ ! -e "$root/compositor-stale" ] && [ -f "$root/generation" ] || exit 1
   timeout 12 "$statusbin" "$root" || exit 1
   name=$2; shift 2
-  case "$name" in browser|files|banking|office|chat|code|branches|lore|terminal|kevin|settings) ;; *) exit 1 ;; esac
+  case "$name" in browser|files|banking|office|chat|code|branches|lore|terminal|kevin|settings|compliance) ;; *) exit 1 ;; esac
   # Prepare only for the actual Browser launch, under the same lock as reset.
   for arg do
    if [ "$arg" = SOUTHBAG_OS=1 ]; then
@@ -210,6 +210,16 @@ case "${1:-}" in
    fi
   done
   start_scope "app-$name-$$" env SOUTHBAG_DEVICE_GENERATION="$(cat "$root/generation")" XDG_DATA_HOME="$root/wpe-data" XDG_CACHE_HOME="$root/wpe-cache" "$@"
+  ;;
+ assistant)
+  # The assistant window. Holds no account data, so its profile is volatile
+  # and outside the private root, like recovery's. It is a tracked scope:
+  # reset and quiesce stop it with everything else, and the supervisor in
+  # southbag-shell brings it back.
+  [ ! -e "$root/blocked" ] && [ ! -e "$root/compositor-stale" ] && [ ! -e "$state/access-revoked" ] || exit 1
+  adata="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/southbag-assistant"
+  mkdir -p "$adata/data" "$adata/cache"
+  start_scope assistant env XDG_DATA_HOME="$adata/data" XDG_CACHE_HOME="$adata/cache" COG_PLATFORM_WL_VIEW_WIDTH=320 COG_PLATFORM_WL_VIEW_HEIGHT=190 "$COG" --gapplication-app-id=cc.southbag.assistant --platform=wl --bg-color='#0a0c10' 'http://127.0.0.1:8080/?app=assistant'
   ;;
  recovery)
   # Protected cleanup-retry surface: allowed ONLY while a reset is blocked.

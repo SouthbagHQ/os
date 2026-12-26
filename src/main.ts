@@ -3,6 +3,7 @@ import "./styles/base.css";
 import { mount } from "svelte";
 import Desktop from "./Desktop.svelte";
 import AppFrame from "./AppFrame.svelte";
+import Assistant from "./surfaces/assistant/Assistant.svelte";
 import Login from "./surfaces/login/Login.svelte";
 import { currentSession, logout } from "./platform/identity";
 import { beginLogin, completeLogin } from "./platform/oidc";
@@ -22,6 +23,14 @@ const target: HTMLElement = desktop;
 async function main() {
   const appId = new URLSearchParams(location.search).get("app");
 
+  // The assistant is a window of its own on the device, because anything drawn
+  // in the shell is underneath every app. It never loads analytics: people type
+  // into it, and it has no use for what they say.
+  if (appId === "assistant") {
+    mount(Assistant, { target, props: { standalone: true } });
+    return;
+  }
+
   let loginError: string | null = null;
   let session = null;
   try {
@@ -40,6 +49,8 @@ async function main() {
     mount(AppFrame, { target, props: { appId, customer: session?.customer ?? null } });
     return;
   }
+
+  if (import.meta.env.MODE !== "device") mount(Assistant, { target: document.body });
 
   if (!session) {
     mount(Login, {

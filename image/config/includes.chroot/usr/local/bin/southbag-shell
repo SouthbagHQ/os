@@ -30,6 +30,16 @@ fi
 # bounded reset); there is no automatic unblock without verified cleanup.
 root="$HOME/.local/share/southbag/device-session"
 next_check=0
+next_assistant=0
+# The assistant is always there. Whatever ends it, it is back within seconds.
+# Its failure must never cost the customer the shell, so errors only delay the
+# next attempt.
+keep_assistant() {
+ [ "$1" -ge "$next_assistant" ] || return 0
+ next_assistant=$(($1 + 2))
+ systemctl --user is-active --quiet southbag-device-assistant.scope && return 0
+ /usr/local/bin/southbag-device-session assistant || next_assistant=$(($(date +%s) + 30))
+}
 while :; do
  kill -0 "$httpd" 2>/dev/null || exit 1
  if [ -e "$root/blocked" ]; then
@@ -54,6 +64,7 @@ while :; do
     /usr/local/bin/southbag-device-session check || exit 1
     next_check=$(( $(date +%s) + 15 ))
    fi
+   keep_assistant "$now"
    sleep .2
   done
  fi

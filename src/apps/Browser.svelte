@@ -6,8 +6,8 @@
    * (SouthbagHQ/browser). This is the OS's browser as a web app: a top-level
    * window with a location bar that becomes the site it visits — no frames,
    * no embedding, the page itself goes where the customer sends it. Back
-   * returns here. Every service app on the OS opens through this window, so
-   * "the browser" is one thing everywhere, on the device and off.
+   * returns here. Off the device every service opens through this window; on
+   * it, every app is a window of the real thing.
    */
   import { APPS } from "./registry";
   import { normalizeUrl } from "./url";

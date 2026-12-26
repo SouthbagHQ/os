@@ -189,11 +189,14 @@ printf prepared >"$1/prepared"
   // inject SOUTHBAG_OS=1 through the manager. A launch without it silently
   // bypasses the Browser device guard and download policy.
   const cgi=readFileSync(join(here,'..','image','shell-extra','cgi-bin','launch'),'utf8');
-  // Browser launches only: the cog shell is intentionally unmarked (it cannot
-  // download at all, per the CGI comment).
-  const lines=cgi.split('\n').filter(l=>l.includes('"$manager" launch')&&l.includes('"$southbag_browser"'));
-  assert.ok(lines.length>=2,'browser and svc launch lines present');
-  for(const l of lines) assert.ok(l.includes('env SOUTHBAG_OS=1'),'every browser launch injects SOUTHBAG_OS=1: '+l.trim());
+  // Every app goes through one launch line, whose arguments are built on one
+  // `set --` line that must carry the mark.
+  const lines=cgi.split('\n').filter(l=>l.includes('"$manager" launch'));
+  assert.equal(lines.length,1,'one launch line');
+  assert.ok(lines[0].startsWith('"$manager" launch "$app" "$@"'),lines[0]);
+  const args=cgi.split('\n').filter(l=>l.includes('"$southbag_browser"')&&l.startsWith('set --'));
+  assert.equal(args.length,1,'one argument line');
+  assert.ok(args[0].startsWith('set -- env SOUTHBAG_OS=1 "$southbag_browser"'),args[0]);
  }finally{rmSync(base,{recursive:true,force:true})}
 });
 test('HOME alignment: without SOUTHBAG_STATE_DIR the manager state lives under $HOME/.local/share/southbag',()=>{
@@ -481,4 +484,38 @@ test('denial lock is released with the compositor unlock protocol only after ver
   assert.equal(args[0],'-USR1');assert.equal(args.at(-1),'swaylock');
   assert.equal(existsSync(join(state,'access-revoked')),false);
  }finally{rmSync(base,{recursive:true,force:true})}
+});
+
+test('assistant: runs without an account, refused while blocked, stopped by reset, volatile profile',()=>{
+ const {base,state,root,env,call}=setup();
+ try{
+  const run=join(base,'run');mkdirSync(run);
+  const cog=join(base,'cog');writeFileSync(cog,'#!/bin/sh\nexec sleep 30\n');chmodSync(cog,0o755);
+  Object.assign(env,{XDG_RUNTIME_DIR:run,SOUTHBAG_DEVICE_COG:cog});
+  let r=call('assistant');
+  assert.equal(r.status,0,'present before sign-in: '+r.stderr);
+  assert.equal(readFileSync(join(root,'assistant.unit'),'utf8'),'southbag-device-assistant.scope\n');
+  assert.equal(existsSync(join(run,'southbag-assistant','data')),true,'profile is on runtime tmpfs');
+  assert.deepEqual(readdirSync(root).filter(f=>/data|cache/.test(f)),[],'nothing under the wiped root');
+  seedAccount(root,state);
+  r=call('reset','one');
+  assert.equal(r.status,0,'sign-out is unaffected: '+r.stderr);
+  assert.equal(existsSync(join(root,'assistant.unit')),false,'stopped with the session');
+  for(const flag of [join(root,'blocked'),join(root,'compositor-stale'),join(state,'access-revoked')]){
+   writeFileSync(flag,'');assert.notEqual(call('assistant').status,0,flag);rmSync(flag,{force:true});
+  }
+ }finally{rmSync(base,{recursive:true,force:true})}
+});
+test('assistant supervision: restarts it when gone, backs off on failure, never ends the shell',()=>{
+ const src=readFileSync(join(dirname(manager),'southbag-shell'),'utf8');
+ const fn=src.slice(src.indexOf('next_assistant=0'),src.indexOf('while :; do'));
+ const go=(active,ok,times)=>spawnSync('sh',['-euc',`
+  systemctl() { return ${active?0:1}; }
+  start() { echo start; return ${ok?0:1}; }
+  date() { echo 100; }
+  ${fn.replace('/usr/local/bin/southbag-device-session assistant','start')}
+  for t in ${times}; do keep_assistant "$t"; done; echo alive`],{encoding:'utf8'}).stdout.trim().split('\n');
+ assert.deepEqual(go(true,true,'100 102 104'),['alive'],'left alone while running');
+ assert.deepEqual(go(false,true,'100 101 102'),['start','start','alive'],'at most every two seconds');
+ assert.deepEqual(go(false,false,'100 102 129 130'),['start','start','alive'],'thirty seconds after a failure');
 });

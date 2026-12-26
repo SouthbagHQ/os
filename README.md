@@ -74,11 +74,11 @@ and downloads do not work.
 That is a journey constraint, not an immutable system. Nothing locks the
 filesystem down; Drive is simply the only thing that works:
 
-* The image's runtime is cog, and cog has no download support: following
+* The shell's runtime is cog, and cog has no download support: following
   a download link ends in a load error, so nothing reaches the disk that
   way. (The cog 0.18.4 that Debian trixie ships has no download handling
   in its source at all.)
-* When the image ships Southbag Browser, the launcher marks it with
+* Every app is Southbag Browser, and the launcher marks it with
   `SOUTHBAG_OS=1` (`image/shell-extra/cgi-bin/launch`) and the browser
   refuses downloads under that mark, with a Drive-first explanation
   (SouthbagHQ/browser). The standalone desktop browser never carries the
@@ -98,19 +98,15 @@ access can still do anything; that was never the threat this answers.
 Most apps are the institution's existing web services, opened live at their
 own origins rather than re-implemented here. Nothing is framed: a service
 always opens as a top-level window. Off the device that is a new browser
-window. On the device (image/shell-extra/cgi-bin/launch) the window belongs
-to whichever runtime the image ships:
-
-* **Southbag Browser installed**: each service opens as one of its app
-  windows (`southbag-browser --app=<url>`) — a real top-level window with
-  no tab strip or omnibox, on the full browser stack: the same Southbag
-  Identity login as the shell, single sign-on into every southbag.cc
-  service, Southbag Secure, browsing fees and Rewards. The Browser app
-  launches the whole browser; opening a service that is already open
-  focuses its window.
-* **Otherwise**: the session starts a cog process per app pointing at the
-  shell's Browser web app (src/apps/Browser.svelte) — a window with a
-  location bar that becomes the site it visits.
+window. On the device every app is an instance of Southbag Browser
+(image/shell-extra/cgi-bin/launch): it opens as an app window
+(`southbag-browser --app=<url>`), a real top-level window with no tab strip or
+omnibox, on the full browser stack — the same Southbag Identity login as the
+shell, single sign-on into every southbag.cc service, Southbag Secure,
+browsing fees and Rewards. The built-in apps are the same thing pointed at the
+shell's own loopback pages. The Browser app launches the whole browser, and
+opening an app that is already open focuses its window. There is no fallback
+runtime: an image without the browser does not build.
 
 | App | Opens |
 | --- | --- |
@@ -121,13 +117,26 @@ to whichever runtime the image ships:
 | Code | code.southbag.cc |
 | Branch locator | branch-locator.southbag.cc |
 | Lore | lore.southbag.cc |
-| Browser | the Southbag Browser web app itself |
+| Browser | the whole of Southbag Browser |
+| Settings | built in: read-only policy switches |
+| Compliance | built in: a register of the world's laws, all of them breached |
 
-Terminal, Kevin and Settings have no web service and stay placeholders until
-they are built. The standalone Southbag Browser and Terminal products are
-Electron desktop applications (SouthbagHQ/browser, SouthbagHQ/terminal);
-images that include the browser get the app-window behaviour above, images
-without it keep the cog path — the OS works either way.
+Terminal and Kevin are placeholders until they are built.
+
+Compliance is satire and says so on the page. Its buttons do nothing. Never use
+it, or anything like it, as a real consent or data-rights flow.
+
+## The assistant
+
+Southbag Intelligence is always on screen. Half of what it says is useless and
+the rest is true; pressing Close gets a refusal. It is scripted and offline
+(src/surfaces/assistant/remarks.ts), and loads no analytics because people type
+into it.
+
+On the device it is a window of its own, since anything drawn in the shell sits
+under every app. labwc keeps it above them without a frame, Alt-F4 skips it,
+and southbag-shell restarts it if it dies. It is still a tracked scope, so
+sign-out and lock work exactly as they did without it.
 
 ## Structure
 

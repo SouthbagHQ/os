@@ -22,7 +22,9 @@ test('Alt-F4 closes service windows, never the desktop shell',()=>{
  const [action]=bindings['A-F4'];
  assert.equal(action.attrs.name,'If');
  const query=action.children.find(x=>x.tag==='query');
- assert.deepEqual(query.attrs,{identifier:'cc.southbag.shell'});
+ assert.deepEqual(query.attrs,{identifier:'cc.southbag.*'});
+ // labwc 0.8.3 merges sibling queries, keeping only the last identifier.
+ assert.equal(action.children.filter(x=>x.tag==='query').length,1);
  assert.deepEqual(action.children.find(x=>x.tag==='then').children,[]);
  const otherwise=action.children.find(x=>x.tag==='else').children;
  assert.equal(otherwise.length,1);
@@ -47,4 +49,13 @@ test('no terminal or compositor-exit default is enabled',()=>{
  const actions=keyboard.children.flatMap(x=>x.children);
  assert.ok(!actions.some(x=>['Exit','Reconfigure','Debug'].includes(x.attrs.name)));
  assert.ok(!actions.some(x=>/terminal|xterm|foot|bash|\/bin\/sh/.test(x.attrs.command??'')));
+});
+
+test('the assistant stays above apps, frameless and out of Alt-Tab',()=>{
+ const rules=root.children.find(x=>x.tag==='windowRules').children;
+ const rule=rules.find(x=>x.attrs.identifier==='cc.southbag.assistant');
+ assert.equal(rule.attrs.serverDecoration,'no');
+ const actions=rule.children.filter(x=>x.tag==='action').map(x=>x.attrs.name);
+ assert.ok(actions.includes('ToggleAlwaysOnTop'));
+ assert.ok(rule.children.some(x=>x.tag==='skipWindowSwitcher'));
 });
