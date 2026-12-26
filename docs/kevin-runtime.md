@@ -12,6 +12,23 @@ Candidate integration is not yet qualified or published. The packaging pin and i
 
 The exact qualified worker, corresponding source, package and hashes are preserved at https://github.com/SouthbagHQ/os/releases/tag/worker-input-kevin-ci1. This internal-input prerelease is not an OS release. Normal ISO builds download these immutable versioned assets and verify all three exact hashes; they do not depend on expiring CI artifacts. A changed payload requires a new version and qualification.
 
+## Gaps in the kernel event stream
+
+A skipped or late uevent sequence number does not stop the worker. The kernel
+uses one counter for every network namespace but delivers a network device's
+events only to its own, so each sandboxed cog or Browser window leaves a gap.
+Numbers are also assigned before the broadcast lock, so they can arrive out of
+order. Through ci2 either one ended enforcement until reboot.
+
+From ci3 the monitor responds by checking the devices present, at once: the
+same physical set as at launch, and no virtual device beyond those present at
+launch and the worker's own output. Any difference is terminal, as are a
+replayed number, ENOBUFS (how the kernel reports real loss), truncation and
+malformed data. A device both added and removed inside one gap is not seen.
+
+This is the likely cause of issue #23. It has been reproduced against a real
+kernel outside the image, not yet confirmed on a booted ISO under KVM.
+
 ## Diagnosing a correction report
 
 The launcher now logs every terminal generation and reason to the service journal,

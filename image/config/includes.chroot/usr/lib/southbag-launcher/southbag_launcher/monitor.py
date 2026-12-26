@@ -6,10 +6,22 @@ there is no unmonitored window between snapshot and listening.
 
 Sources of truth:
 
-1. NETLINK_KOBJECT_UEVENT datagrams, checked for sequence gaps,
-   truncation (MSG_TRUNC), overflow (ENOBUFS), malformed payloads, and
-   read failures - every one is terminal.
-2. Periodic rechecks of the physical snapshot against the baseline.
+1. NETLINK_KOBJECT_UEVENT datagrams, checked for replayed sequence
+   numbers, truncation (MSG_TRUNC), overflow (ENOBUFS), malformed
+   payloads, and read failures - every one is terminal.
+2. Rechecks of the input devices actually present, both periodically and
+   immediately after any gap or reordering in the sequence numbers.
+
+A gap or a late number is NOT loss. The kernel numbers uevents from one
+global counter, but events for a network device go only to the network
+namespace that owns it, so every sandboxed process (each WebKit or
+Chromium window) leaves a hole here. On the kernel we ship (6.12) the
+number is also taken before the broadcast lock, so two CPUs can deliver
+out of order. Treating either as terminal stopped the worker for good in
+an ordinary session (see issue #23). Real loss on this socket is reported by
+the kernel as ENOBUFS, which stays terminal. What a gap does cost us is
+the assumption that we saw everything, so the devices are checked directly
+instead of being inferred from the stream.
 
 Classification is deliberately asymmetric (fail closed):
 
@@ -38,10 +50,16 @@ import errno
 import socket
 
 from . import SOUTHBAG_UINPUT_DEVICE_NAME
-from .errors import MonitorTerminal
+from .errors import Deny, MonitorTerminal
 from . import manifest as manifest_mod
+from . import sysfsio
 
 RECV_BUFSIZE = 8192
+
+# How far back a late sequence number may be and still be told apart from a
+# replay. Reordering is between CPUs racing for one lock, so it is tiny; this
+# only bounds memory.
+SEQ_WINDOW = 4096
 
 # Linux NETLINK_KOBJECT_UEVENT protocol number. The stdlib socket module
 # does not expose this name on every Python build (absent on the
@@ -172,10 +190,12 @@ class TopologyMonitor:
                         recorded[len(io.sysfs_root):]
                         if recorded.startswith(io.sysfs_root) else recorded)
             self.baseline = manifest_mod.snapshot_topology(io)  # SECOND
+            self._baseline_virtual = frozenset(self._virtual_devpaths())
         except BaseException:
             self.sock.close()
             raise
         self._last_seq = None
+        self._seen_seqs = set()
         self._bound_synthetic_devpath = None
         self._ignored_synthetic_devpaths = set()
 
@@ -185,14 +205,15 @@ class TopologyMonitor:
         """Drain every pending datagram. Any uncertainty raises
         MonitorTerminal. Returns the list of observed uevents (for logs)."""
         seen = []
+        contiguous = True
         while True:
             try:
                 data, _anc, flags, _addr = self.sock.recvmsg(RECV_BUFSIZE)
             except BlockingIOError:
-                return seen
+                break
             except OSError as exc:
                 if exc.errno in (errno.EAGAIN, errno.EWOULDBLOCK):
-                    return seen
+                    break
                 if exc.errno == errno.ENOBUFS:
                     raise MonitorTerminal("uevent socket overflow (ENOBUFS)")
                 raise MonitorTerminal("uevent socket read failure: %s" % exc)
@@ -207,25 +228,36 @@ class TopologyMonitor:
                 raise MonitorTerminal(
                     "non-kernel uevent sender (pid=%d)" % _addr[0])
             ev = parse_uevent(data)
-            self._check_sequence(ev)
+            contiguous = self._check_sequence(ev) and contiguous
             if self._classify(ev) == "terminal":
                 raise MonitorTerminal(
                     "input topology %s on %s" % (ev.action, ev.devpath))
             seen.append(ev)
+        if not contiguous:
+            try:
+                self.recheck_snapshot()
+            except Deny as exc:
+                raise MonitorTerminal(
+                    "recheck after uevent sequence gap failed: %s" % exc)
+        return seen
 
     def _check_sequence(self, ev):
-        if self._last_seq is None:
-            self._last_seq = ev.seqnum
-            return
-        if ev.seqnum <= self._last_seq:
-            # Reordered or replayed stream: we cannot prove nothing was
-            # lost between two observations. Fail closed.
+        """True when `ev` directly follows the last one. False means events
+        were skipped or arrived late and the devices must be rechecked. A
+        repeated number is a replay, which the kernel never does: terminal."""
+        last = self._last_seq
+        if ev.seqnum in self._seen_seqs or (
+                last is not None and ev.seqnum <= last - SEQ_WINDOW):
             raise MonitorTerminal(
-                "uevent sequence regression %d after %d" % (ev.seqnum, self._last_seq))
-        if ev.seqnum != self._last_seq + 1:
-            raise MonitorTerminal(
-                "uevent sequence gap %d -> %d" % (self._last_seq, ev.seqnum))
+                "uevent sequence replay %d after %d" % (ev.seqnum, last))
+        self._seen_seqs.add(ev.seqnum)
+        if last is not None and ev.seqnum < last:
+            return False
         self._last_seq = ev.seqnum
+        if len(self._seen_seqs) > 2 * SEQ_WINDOW:
+            self._seen_seqs = {
+                n for n in self._seen_seqs if n > ev.seqnum - SEQ_WINDOW}
+        return last is None or ev.seqnum == last + 1
 
     # -- classification ---------------------------------------------------
 
@@ -295,14 +327,35 @@ class TopologyMonitor:
             return True
         return canonical_devpath == self._bound_synthetic_devpath
 
+    # -- device recheck ---------------------------------------------------
 
-
-    # -- periodic snapshot recheck ---------------------------------------
+    def _virtual_devpaths(self):
+        """Canonical inputN devpaths of every virtual event device present."""
+        paths = []
+        for event_name in sysfsio.enumerate_event_names(self.io):
+            realpath = self.io.realpath(
+                sysfsio.class_path(self.io, event_name))
+            if sysfsio.is_virtual_ancestry(self.io, realpath):
+                paths.append(_canonical_input_dir(
+                    realpath[len(self.io.sysfs_root):]))
+        return paths
 
     def recheck_snapshot(self):
+        """Compare the devices present now with what was admitted: the same
+        physical set, and no virtual device beyond the baseline and our own
+        output. This is the rule _classify applies to uevents, applied to
+        the devices themselves."""
         current = manifest_mod.snapshot_topology(self.io)
         if current != self.baseline:
             raise MonitorTerminal("physical topology snapshot changed")
+        for devpath in self._virtual_devpaths():
+            if (devpath in self._baseline_virtual
+                    or devpath in self._ignored_synthetic_devpaths):
+                continue
+            if not self._is_bound_synthetic(devpath):
+                raise MonitorTerminal(
+                    "unrecognised virtual input present: %s" % devpath)
+            self._ignored_synthetic_devpaths.add(devpath)
 
     def fileno(self):
         return self.sock.fileno()

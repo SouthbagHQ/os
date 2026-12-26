@@ -3,7 +3,7 @@
 set -eu
 package=/tmp/southbag-kevin-candidate.deb
 [ -f "$package" ] || exit 0
-[ "$(sha256sum "$package" | cut -d' ' -f1)" = bdea3447ab3d0b69157cdf33d2ba8e014971973c114634a5ebf6803261071951 ] || { echo 'Unrecognized Kevin image input' >&2; exit 1; }
+[ "$(sha256sum "$package" | cut -d' ' -f1)" = 0813b6cc4c87045d3d3b63ebf6de7b386d0727281360c3d2ea53936a55e75a6e ] || { echo 'Unrecognized Kevin image input' >&2; exit 1; }
 dpkg -i "$package"
 rm -f "$package"
 # Enable only for next boot, never start a device reader in the build chroot.
